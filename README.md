@@ -42,6 +42,7 @@ In my V1, I made it replace the entire menu bar, but quickly realized that it me
 - User Settings
   - Allow users to customize their ricebar color palatte and hide certain icons.
 - Keyboard shortcut to open and close
+- Customizable menu bar icons (choose which features to show)
 
 ## WIP Features & Bugs
 - More efficient ricebar (CPU / memory usage)
@@ -50,12 +51,9 @@ In my V1, I made it replace the entire menu bar, but quickly realized that it me
 - Pong
   - Smoother animation and bouncier ball physics (not just basic, but boing)
   - When it hits a corner, it bounces back and forth a bunch and gets a bajillion points :P
-- Customizable menu bar icons (choose which features to show)
 - Close activity monitor too when you press it again
 - Cosmetics: 
-  - Rolling is jank sometimes
   - Perlin noise / gradient dithering
-- Ricebar only shows up on main page instead of always and toggle show/hide only works when application is selected.
 - Cosmetics: Cursor dependent shaders
 
 ## Planned features
