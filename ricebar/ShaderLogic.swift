@@ -16,10 +16,10 @@ extension View {
             modifier(SizeAwareColorShader())
     }
     func timeVaryingShader() -> some View {
-            modifier(TimeVaryingShader())
+        modifier(TimeVaryingShader())
     }
     func timeVaryingShaderLight() -> some View {
-            modifier(TimeVaryingShaderLight())
+        modifier(TimeVaryingShaderLight())
     }
 }
 
@@ -42,30 +42,25 @@ struct SizeAwareColorShader: ViewModifier {
 
 struct TimeVaryingShader: ViewModifier {
     @StateObject private var userSettings = UserSettings.shared
-    
-    @State private var currentTime: Double = 0
+    private let startDate = Date()
     
     func body(content: Content) -> some View {
-        content.visualEffect { content, proxy in
-            content
-                .colorEffect(
-                    ShaderLibrary.timeVaryingColor(
-                        .float2(proxy.size),
-                        .float(currentTime),
-                        .float4(
-                            Float(userSettings.shaderBaseColor.cgColor?.components?[0] ?? 0),
-                            Float(userSettings.shaderBaseColor.cgColor?.components?[1] ?? 0),
-                            Float(userSettings.shaderBaseColor.cgColor?.components?[2] ?? 0),
-                            Float(userSettings.shaderBaseColor.cgColor?.components?[3] ?? 1)
+        TimelineView(.animation) { timeline in
+            content.visualEffect { content, proxy in
+                content
+                    .colorEffect(
+                        ShaderLibrary.timeVaryingColor(
+                            .float2(proxy.size),
+                            .float(timeline.date.timeIntervalSince(startDate)),
+                            .float4(
+                                Float(userSettings.shaderBaseColor.cgColor?.components?[0] ?? 0),
+                                Float(userSettings.shaderBaseColor.cgColor?.components?[1] ?? 0),
+                                Float(userSettings.shaderBaseColor.cgColor?.components?[2] ?? 0),
+                                Float(userSettings.shaderBaseColor.cgColor?.components?[3] ?? 1)
+                            )
                         )
                     )
-                )
-        }
-        .onAppear {
-            let timer = Timer.scheduledTimer(withTimeInterval: 1/30, repeats: true) { _ in
-                currentTime += 1/30
             }
-            RunLoop.current.add(timer, forMode: .common)
         }
     }
 }

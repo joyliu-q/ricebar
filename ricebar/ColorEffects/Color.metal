@@ -56,3 +56,4 @@ half4 timeVaryingColorLight(float2 position, half4 color, float2 size, float tim
         color.a
     );
 }
+

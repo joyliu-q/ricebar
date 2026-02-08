@@ -32,11 +32,14 @@ final class PopoverManager {
     /// Observation token for window movement notifications
     private var windowObserver: Any?
     
-    /// A repeating timer for continuous movement (arrow key “hold-down”)
+    /// A repeating timer for continuous movement (arrow key "hold-down")
     private var moveTimer: Timer?
     
     /// A local event monitor that listens for keyboard events
     private var keyboardMonitor: Any?
+    
+    /// Global hotkey monitor (works even when app is unfocused)
+    private var globalHotkeyMonitor: Any?
     
     /// The step size for incremental movement. Larger value => faster movement
     private let moveStep: CGFloat = 15.0
@@ -46,19 +49,63 @@ final class PopoverManager {
     
     /// Current direction of movement (-1 for left, 1 for right, 0 for none).
     private var currentDirection: CGFloat = 0
+    
+    private var localHotkeyMonitor: Any?
+    
+    private var hotkeySetupAttempted = false
+    
+    func setupGlobalHotkeyIfNeeded() {
+        guard !hotkeySetupAttempted else { return }
+        hotkeySetupAttempted = true
+        
+        if AXIsProcessTrusted() {
+            setupHotkeyMonitors()
+        } else {
+            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
+            AXIsProcessTrustedWithOptions(options)
+            
+            // Poll for permission grant
+            Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] timer in
+                if AXIsProcessTrusted() {
+                    timer.invalidate()
+                    self?.setupHotkeyMonitors()
+                }
+            }
+        }
+    }
+    
+    private func setupHotkeyMonitors() {
+        guard globalHotkeyMonitor == nil else { return }
+        
+        globalHotkeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.handleHotkey(event)
+        }
+        
+        localHotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if self?.handleHotkey(event) == true {
+                return nil
+            }
+            return event
+        }
+    }
+    
+    @discardableResult
+    private func handleHotkey(_ event: NSEvent) -> Bool {
+        if event.modifierFlags.contains(.control) && event.keyCode == 15 {
+            toggle()
+            return true
+        }
+        return false
+    }
 
-    /// Toggles the popover’s visibility.
+    /// Toggles the popover's visibility.
     /// - Parameter visible: If provided, forces the popover to that visibility state. Otherwise, toggles.
     func toggle(visible: Bool? = nil) {
         guard !isAnimating else { return }
         
-        if let forcedVisible = visible {
-            isVisible = forcedVisible
-        } else {
-            isVisible.toggle()
-        }
+        let targetVisible = visible ?? !isVisible
         
-        if isVisible {
+        if targetVisible {
             showPopover()
         } else {
             hidePopover()
@@ -126,6 +173,9 @@ private extension PopoverManager {
         guard !isAnimating else { return }
         guard let screenFrame = NSScreen.main?.frame else { return }
         
+        // Set up global hotkey on first show
+        setupGlobalHotkeyIfNeeded()
+        
         // Hardcoded notch width. Replace with real detection if needed.
         let notchWidth = DEFAULT_NOTCH_WIDTH
         let halfScreenWidth = screenFrame.width / 2
@@ -161,6 +211,10 @@ private extension PopoverManager {
             self.hidePopover()
         })
         
+        window.makeKeyAndOrderFront(nil)
+        popoverWindow = window
+        isVisible = true
+        
         // Start show animation
         isAnimating = true
         if let contentView = window.contentView {
@@ -170,9 +224,6 @@ private extension PopoverManager {
                 self.isAnimating = false
             }
         }
-        
-        window.makeKeyAndOrderFront(nil)
-        popoverWindow = window
         
         windowObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didMoveNotification,
@@ -195,10 +246,10 @@ private extension PopoverManager {
         
         isAnimating = true
         applyRollingAnimation(to: contentView, isShowing: false) {
-            // Once animation is done, close the window
             popoverWindow.close()
             self.popoverWindow = nil
             self.isAnimating = false
+            self.isVisible = false
         }
         
         // Remove observer to prevent memory leaks

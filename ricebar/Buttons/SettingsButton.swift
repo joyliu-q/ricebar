@@ -5,27 +5,37 @@ struct SettingsButton: View {
     
     var body: some View {
         DropdownButton(iconName: "gear", title: "Settings") {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Shader Base Color")
-                    .font(.caption)
-                    .foregroundStyle(.defaultAccent)
+            VStack(spacing: 12) {
+                SettingsRow(label: "Shader Color") {
+                    ColorPicker("", selection: $userSettings.shaderBaseColor)
+                        .labelsHidden()
+                }
                 
-                ColorPicker("", selection: $userSettings.shaderBaseColor)
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
-                
-                Divider()
-                    .background(.defaultAccent)
-                
-                Text("Background Color")
-                    .font(.caption)
-                    .foregroundStyle(.defaultAccent)
-                
-                ColorPicker("", selection: $userSettings.backgroundColor)
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
+                SettingsRow(label: "Background") {
+                    ColorPicker("", selection: $userSettings.backgroundColor)
+                        .labelsHidden()
+                }
             }
-            .padding(.horizontal)
+        }
+    }
+}
+
+struct SettingsRow<Content: View>: View {
+    let label: String
+    let content: () -> Content
+    
+    init(label: String, @ViewBuilder content: @escaping () -> Content) {
+        self.label = label
+        self.content = content
+    }
+    
+    var body: some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 12))
+                .foregroundStyle(.defaultAccent)
+            Spacer()
+            content()
         }
     }
 } 
