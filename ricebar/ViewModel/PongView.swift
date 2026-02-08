@@ -8,8 +8,8 @@ class PongGame: ObservableObject {
     @Published var score: Int = 0
     @Published var isGameOver: Bool = false
     
-    private let maxSpeed: CGFloat = 25.0
-    private let minSpeed: CGFloat = 5.0
+    private let maxSpeed: CGFloat = 80.0
+    private let minSpeed: CGFloat = 16.0
     private let speedIncrease: CGFloat = 1.05
     private let maxBounceAngle: CGFloat = .pi / 3 // 60 degrees
     
@@ -32,7 +32,7 @@ class PongGame: ObservableObject {
             y: -speed * sin(angle)
         )
         
-        timer = Timer.scheduledTimer(withTimeInterval: 1/200, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 1/60, repeats: true) { [weak self] _ in
             self?.updateBall()
         }
     }
@@ -77,48 +77,133 @@ class PongGame: ObservableObject {
 }
 
 struct PongView: View {
-    @StateObject private var game = PongGame.shared
+    @ObservedObject private var game = PongGame.shared
+    @ObservedObject private var settings = UserSettings.shared
     @Environment(\.dismissWindow) private var dismissWindow
+    @State private var retryHovered = false
+    @State private var quitHovered = false
+    
+    private var accentColor: Color { settings.shaderBaseColor }
+    private var accentColorLighter: Color { accentColor.lighter() }
     
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Circle()
-                    .fill(.white)
-                    .frame(width: 10, height: 10)
-                    .position(game.ballPosition)
+                ZStack {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [accentColorLighter, accentColor],
+                                center: .topLeading,
+                                startRadius: 0,
+                                endRadius: 12
+                            )
+                        )
+                        .frame(width: 14, height: 14)
+                    Circle()
+                        .strokeBorder(Color.white, lineWidth: 2)
+                        .frame(width: 14, height: 14)
+                }
+                .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 0)
+                .shadow(color: .white.opacity(0.6), radius: 8, x: 0, y: 0)
+                .shadow(color: accentColor.opacity(0.5), radius: 12, x: 0, y: 0)
+                .position(game.ballPosition)
                 
                 if game.isGameOver {
                     VStack(spacing: 20) {
-                        Text("Game Over!")
-                            .font(.title)
-                            .foregroundColor(.white)
-                            .bold()
-                        Text("Score: \(game.score)")
-                            .font(.title)
-                            .foregroundColor(.white)
-                        HStack(spacing: 20) {
-                            Button("Play Again") {
+                        Text("GAME OVER")
+                            .font(.system(size: 14, weight: .bold, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.5))
+                            .tracking(4)
+                        
+                        Text("\(game.score)")
+                            .font(.system(size: 72, weight: .heavy, design: .rounded))
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [accentColorLighter, accentColor],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .shadow(color: accentColor.opacity(0.5), radius: 20, x: 0, y: 0)
+                        
+                        Text("POINTS")
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.4))
+                            .tracking(6)
+                        
+                        HStack(spacing: 12) {
+                            Button {
                                 game.startGame()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "arrow.counterclockwise")
+                                        .font(.system(size: 12, weight: .bold))
+                                    Text("Retry")
+                                        .font(.system(size: 13, weight: .semibold))
+                                }
+                                .foregroundColor(.white)
+                                .frame(width: 90, height: 34)
+                                .background(
+                                    LinearGradient(
+                                        colors: [accentColorLighter, accentColor],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .cornerRadius(8)
+                                .drawingGroup()
+                                .hoverShimmer(isHovered: retryHovered)
+                                .scaleEffect(retryHovered ? 1.05 : 1.0)
+                                .shadow(color: accentColor.opacity(retryHovered ? 0.6 : 0), radius: 12, x: 0, y: 0)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.plain)
+                            .onHover { hovering in
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    retryHovered = hovering
+                                }
+                            }
                             
-                            Button("Quit") {
+                            Button {
                                 game.endGame()
                                 if let window = NSApp.windows.first(where: { $0.title == "Pong" }) {
                                     window.isReleasedWhenClosed = false
                                     window.close()
                                 }
                                 PopoverManager.shared.resetPosition()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 11, weight: .bold))
+                                    Text("Quit")
+                                        .font(.system(size: 13, weight: .semibold))
+                                }
+                                .foregroundColor(.white.opacity(quitHovered ? 0.9 : 0.6))
+                                .frame(width: 90, height: 34)
+                                .background(Color.white.opacity(quitHovered ? 0.2 : 0.1))
+                                .cornerRadius(8)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .stroke(Color.white.opacity(quitHovered ? 0.3 : 0.1), lineWidth: 1)
+                                )
+                                .drawingGroup()
+                                .hoverShimmer(isHovered: quitHovered)
+                                .scaleEffect(quitHovered ? 1.05 : 1.0)
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.red)
+                            .buttonStyle(.plain)
+                            .onHover { hovering in
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    quitHovered = hovering
+                                }
+                            }
                         }
+                        .padding(.top, 8)
                     }
-                    .padding(24)
-                    .background(DEFAULT_BACKGROUND.timeVaryingShader())
-                    .cornerRadius(16)
-                    .shadow(radius: 10)
+                    .padding(.horizontal, 36)
+                    .padding(.vertical, 28)
+                    .glassCard()
+                    .shadow(color: accentColor.opacity(0.15), radius: 30, x: 0, y: 0)
+                    .shadow(color: .black.opacity(0.4), radius: 20, x: 0, y: 10)
                 } else {
                     VStack(alignment: .center) {
                         HStack(alignment: .center) {
@@ -128,7 +213,7 @@ struct PongView: View {
                         }
                         .padding(12)
                         .frame(minWidth: 100)
-                        .background(DEFAULT_BACKGROUND.timeVaryingShader())
+                        .background(DEFAULT_BACKGROUND.timeVaryingShader().drawingGroup())
                         .cornerRadius(16)
                         .shadow(radius: 10)
                     }

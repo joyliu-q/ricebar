@@ -26,12 +26,7 @@ struct PasteBar: View {
 
     var body: some View {
         Button(action: {
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            let success = pasteboard.setString(pasteContent, forType: .string)
-            if !success {
-                print("Failed to copy to the clipboard")
-            }
+            SystemInfoProvider.copyToClipboard(pasteContent)
         }) {
             HStack {
                 Text(description).foregroundStyle(.defaultAccent)
@@ -42,6 +37,5 @@ struct PasteBar: View {
         .buttonStyle(.borderless)
         .padding(.horizontal)
         .frame(maxWidth: .infinity)
-        
     }
 }

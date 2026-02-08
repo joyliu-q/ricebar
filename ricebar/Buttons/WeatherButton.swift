@@ -1,16 +1,12 @@
 import SwiftUI
 
 struct WeatherButton: View {
-    @StateObject private var weatherManager = WeatherManager()
+    @ObservedObject private var weatherManager = WeatherManager.shared
     
     var body: some View {
         Button(action: {}) {
             HStack {
-                Image(systemName: weatherManager.weather?.symbol ?? "circle.dashed")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 20, height: 20)
-                    .foregroundColor(.white)
+                IconView(systemName: weatherManager.weather?.symbol ?? "circle.dashed")
                 
                 if let temp = weatherManager.weather?.temperature {
                     Text(String(format: "%.0f°", temp))
@@ -20,6 +16,7 @@ struct WeatherButton: View {
                         .foregroundColor(.white)
                 }
             }
+            .hoverable(scale: 1.05)
         }
         .buttonStyle(PlainButtonStyle())
         .onAppear {

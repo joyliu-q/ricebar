@@ -31,4 +31,16 @@ extension Color: Codable {
         let codableColor = CodableColor(color: self)
         try container.encode(codableColor)
     }
+}
+
+extension Color {
+    func lighter(by fraction: CGFloat = 0.3) -> Color {
+        let nsColor = NSColor(self)
+        return Color(nsColor.blended(withFraction: fraction, of: .white) ?? nsColor)
+    }
+    
+    func darker(by fraction: CGFloat = 0.3) -> Color {
+        let nsColor = NSColor(self)
+        return Color(nsColor.blended(withFraction: fraction, of: .black) ?? nsColor)
+    }
 } 
