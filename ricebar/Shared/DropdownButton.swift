@@ -29,11 +29,8 @@ struct DropdownButton<Content: View>: View {
 
     var body: some View {
         Button(action: { isPresented.toggle() }) {
-            Image(systemName: iconName)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 20, height: 20)
-                .foregroundColor(.white)
+            IconView(systemName: iconName)
+                .hoverable()
         }
         .buttonStyle(PlainButtonStyle())
         .popover(

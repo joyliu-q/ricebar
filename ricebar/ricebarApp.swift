@@ -10,6 +10,7 @@ import SwiftUI
 
 @main
 struct RicebarApp: App {
+    
 
     var body: some Scene {
         MenuBarExtra {
@@ -30,7 +31,7 @@ struct RicebarApp: App {
                 }) {
                     Text(PopoverManager.shared.isVisible ? "Hide Ricebar" : "Show Ricebar")
                 }
-                .keyboardShortcut("P", modifiers: [.command, .shift])
+                .keyboardShortcut("R", modifiers: [.control])
             }
         }
     }

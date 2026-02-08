@@ -8,22 +8,7 @@ import SwiftUI
 
 struct MenuBarView: View {
     let onDismiss: () -> Void
-    var pongWindowField: NSWindow? {
-        let pongWindowField = NSWindow(
-            contentRect: NSScreen.main?.frame ?? .zero,
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        pongWindowField.title = "Pong"
-        pongWindowField.level = .mainMenu
-        pongWindowField.backgroundColor = .clear
-        pongWindowField.isOpaque = false
-        pongWindowField.hasShadow = false
-        pongWindowField.contentView = NSHostingView(rootView: PongView())
-        
-        return pongWindowField
-    }
+    @ObservedObject private var userSettings = UserSettings.shared
     
     @State private var showPing = false
     @State private var batteryPercentage = SystemInfoProvider.getBatteryPercentage()
@@ -35,28 +20,54 @@ struct MenuBarView: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        VStack {
-            HStack(spacing: 20) {
-                ZStack(alignment: .topTrailing) {
+        VStack(alignment: .center) {
+            HStack(alignment: .center, spacing: 20) {
+                ForEach(userSettings.buttonOrder) { button in
+                    if userSettings.isButtonVisible(button) {
+                        buttonView(for: button)
+                    }
+                }
+                
+                StoreButton()
+
+                Spacer()
+                Button(action: onDismiss) {
+                    IconView(systemName: "chevron.forward.dotted.chevron.forward", size: 14, color: .white.opacity(0.6))
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+            .padding(EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10))
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .center)
+            .background(
+                DEFAULT_BACKGROUND
+                    .timeVaryingShader()
+                    .noiseGrain()
+                    .innerHighlight()
+                    .drawingGroup()
+            )
+            .cornerRadius(12)
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 2)
+        .background(.clear)
+        .edgesIgnoringSafeArea(.all)
+    }
+    
+    @ViewBuilder
+    private func buttonView(for button: MenuBarButton) -> some View {
+        switch button {
+        case .battery:
+            ZStack(alignment: .topTrailing) {
                 Button(action: {}) {
                     HStack {
                         ZStack {
-                            Image(systemName: SystemInfoProvider.getBatteryIcon(for: batteryPercentage))
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 20, height: 20)
-                                .foregroundColor(.white)
+                            IconView(systemName: SystemInfoProvider.getBatteryIcon(for: batteryPercentage))
                             
-                            if (isCharging) {
-                                Image(systemName: "bolt.fill")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 20, height: 20)
-                                    .foregroundColor(.blue)
+                            if isCharging {
+                                IconView(systemName: "bolt.fill", color: .blue)
                                     .offset(x: -2)
                             }
                         }
-                        
                     }.modifier(
                         ConditionalModifier(
                             condition: isCharging,
@@ -64,57 +75,46 @@ struct MenuBarView: View {
                         )
                     )
                     
-                        Text("\(batteryPercentage)%")
-                            .foregroundColor(.white)
-                    }
+                    Text("\(batteryPercentage)%")
+                        .foregroundColor(.white)
                 }
-                .buttonStyle(PlainButtonStyle())
-                
-                
-                WeatherButton()
-                SystemInfoButton(iconName: nil, label: SystemInfoProvider.getCurrentTime())
-                SystemInfoButton(iconName: SystemInfoProvider.getCPUIcon(for: cpuUtilization), label: "\(cpuUtilization)%")
-
-                ActionButton(iconName: "book.and.wrench") {
-                    SystemActions.openActivityMonitor()
-                }
-                
-                ReminderButton()
-                
-                WifiButton(wifiData: wifiData)
-
-                ActionButton(iconName: "sparkles") {
-                    showPing = true
-                }
-                .alert(isPresented: $showPing) {
-                    Alert(title: Text("Ping"), message: Text("Pong"), dismissButton: .default(Text("OK")))
-                }
-
-               ActionButton(iconName: "gamecontroller") {
-                   showPong = true
-                   pongWindowField?.makeKeyAndOrderFront(nil)
-                   
-                   if let position = PopoverManager.shared.popoverWindow?.frame.midX {
-                       PongView.updatePaddlePosition(position)
-                   }
-               }
-
-                SettingsButton()
-
-                Spacer()
-                ActionButton(iconName: "chevron.forward.dotted.chevron.forward") {
-                    onDismiss()
-                }
-                .foregroundColor(.white)
             }
-            .padding(EdgeInsets(top: 4, leading: 12, bottom:4, trailing: 12))
-            .frame(maxWidth: .infinity)
-            .background(DEFAULT_BACKGROUND.timeVaryingShader())
-            .cornerRadius(16)
+            .buttonStyle(PlainButtonStyle())
+            
+        case .weather:
+            WeatherButton()
+            
+        case .time:
+            SystemInfoButton(iconName: nil, label: SystemInfoProvider.getCurrentTime())
+            
+        case .cpu:
+            SystemInfoButton(iconName: SystemInfoProvider.getCPUIcon(for: cpuUtilization), label: "\(cpuUtilization)%")
+            
+        case .activityMonitor:
+            ActionButton(iconName: "book.and.wrench") {
+                SystemActions.openActivityMonitor()
+            }
+            
+        case .reminders:
+            ReminderButton()
+            
+        case .wifi:
+            WifiButton(wifiData: wifiData)
+            
+        case .sparkles:
+            ActionButton(iconName: "sparkles") {
+                showPing = true
+            }
+            .alert(isPresented: $showPing) {
+                Alert(title: Text("Ping"), message: Text("Pong"), dismissButton: .default(Text("OK")))
+            }
+            
+        case .game:
+            ActionButton(iconName: "gamecontroller") {
+                showPong = true
+                PopoverManager.shared.showPongWindow()
+            }
         }
-        .padding(5)
-        .background(.clear)
-        .edgesIgnoringSafeArea(.all)
     }
 }
 
@@ -125,16 +125,13 @@ struct SystemInfoButton: View {
     var body: some View {
         Button(action: {}) {
             HStack {
-                if iconName != nil {
-                    Image(systemName: iconName!)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 20, height: 20)
-                        .foregroundColor(.white)
+                if let iconName {
+                    IconView(systemName: iconName)
                 }
                 Text(label)
                     .foregroundColor(.white)
             }
+            .hoverable(scale: 1.05)
         }
         .buttonStyle(PlainButtonStyle())
     }
@@ -146,11 +143,8 @@ struct ActionButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: iconName)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 20, height: 20)
-                .foregroundColor(.white)
+            IconView(systemName: iconName)
+                .hoverable()
         }
         .buttonStyle(PlainButtonStyle())
     }

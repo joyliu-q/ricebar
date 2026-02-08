@@ -35,11 +35,14 @@ struct Location: Decodable, Hashable, Encodable {
 }
 
 class WeatherManager: NSObject, ObservableObject, CLLocationManagerDelegate {
+    static let shared = WeatherManager()
+    
     @Published var weather: Weather?
     
     private var locationManager: CLLocationManager?
+    private var hasRequestedLocation = false
 
-    override init() {
+    private override init() {
         super.init()
     }
     
@@ -50,6 +53,9 @@ class WeatherManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     
     func requestUserLocation() {
+        guard !hasRequestedLocation else { return }
+        hasRequestedLocation = true
+        
         if locationManager == nil {
             setupLocationManager()
         }

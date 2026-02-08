@@ -7,6 +7,11 @@
 
 import AppKit
 import SwiftUI
+import ObjectiveC
+
+private var keyUpMonitorKey: UInt8 = 0
+private var globalKeyDownMonitorKey: UInt8 = 0
+private var globalKeyUpMonitorKey: UInt8 = 0
 
 /// Constants (replace with the appropriate real values for your app)
 private let RICEBAR_TITLE = "Ricebar"
@@ -23,6 +28,9 @@ final class PopoverManager {
     /// Panel window that simulates the popover
     private(set) var popoverWindow: NSWindow?
     
+    /// Pong game window (created once, reused)
+    private var pongWindow: NSPanel?
+    
     /// Whether an animation (show/hide) is currently in progress
     private var isAnimating = false
     
@@ -32,11 +40,14 @@ final class PopoverManager {
     /// Observation token for window movement notifications
     private var windowObserver: Any?
     
-    /// A repeating timer for continuous movement (arrow key “hold-down”)
+    /// A repeating timer for continuous movement (arrow key "hold-down")
     private var moveTimer: Timer?
     
     /// A local event monitor that listens for keyboard events
     private var keyboardMonitor: Any?
+    
+    /// Global hotkey monitor (works even when app is unfocused)
+    private var globalHotkeyMonitor: Any?
     
     /// The step size for incremental movement. Larger value => faster movement
     private let moveStep: CGFloat = 15.0
@@ -46,19 +57,90 @@ final class PopoverManager {
     
     /// Current direction of movement (-1 for left, 1 for right, 0 for none).
     private var currentDirection: CGFloat = 0
+    
+    private var localHotkeyMonitor: Any?
+    
+    private var hotkeySetupAttempted = false
+    
+    func showPongWindow() {
+        if pongWindow == nil {
+            let window = NSPanel(
+                contentRect: NSScreen.main?.frame ?? .zero,
+                styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "Pong"
+            window.level = .mainMenu + 1
+            window.backgroundColor = .clear
+            window.isOpaque = false
+            window.hasShadow = false
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
+            window.isFloatingPanel = true
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: PongView())
+            pongWindow = window
+        }
+        
+        pongWindow?.makeKeyAndOrderFront(nil)
+        
+        if let position = popoverWindow?.frame.midX {
+            PongView.updatePaddlePosition(position)
+        }
+    }
+    
+    func setupGlobalHotkeyIfNeeded() {
+        guard !hotkeySetupAttempted else { return }
+        hotkeySetupAttempted = true
+        
+        if AXIsProcessTrusted() {
+            setupHotkeyMonitors()
+        } else {
+            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
+            AXIsProcessTrustedWithOptions(options)
+            
+            // Poll for permission grant
+            Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] timer in
+                if AXIsProcessTrusted() {
+                    timer.invalidate()
+                    self?.setupHotkeyMonitors()
+                }
+            }
+        }
+    }
+    
+    private func setupHotkeyMonitors() {
+        guard globalHotkeyMonitor == nil else { return }
+        
+        globalHotkeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.handleHotkey(event)
+        }
+        
+        localHotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if self?.handleHotkey(event) == true {
+                return nil
+            }
+            return event
+        }
+    }
+    
+    @discardableResult
+    private func handleHotkey(_ event: NSEvent) -> Bool {
+        if event.modifierFlags.contains(.control) && event.keyCode == 15 {
+            toggle()
+            return true
+        }
+        return false
+    }
 
-    /// Toggles the popover’s visibility.
+    /// Toggles the popover's visibility.
     /// - Parameter visible: If provided, forces the popover to that visibility state. Otherwise, toggles.
     func toggle(visible: Bool? = nil) {
         guard !isAnimating else { return }
         
-        if let forcedVisible = visible {
-            isVisible = forcedVisible
-        } else {
-            isVisible.toggle()
-        }
+        let targetVisible = visible ?? !isVisible
         
-        if isVisible {
+        if targetVisible {
             showPopover()
         } else {
             hidePopover()
@@ -126,6 +208,9 @@ private extension PopoverManager {
         guard !isAnimating else { return }
         guard let screenFrame = NSScreen.main?.frame else { return }
         
+        // Set up global hotkey on first show
+        setupGlobalHotkeyIfNeeded()
+        
         // Hardcoded notch width. Replace with real detection if needed.
         let notchWidth = DEFAULT_NOTCH_WIDTH
         let halfScreenWidth = screenFrame.width / 2
@@ -161,6 +246,10 @@ private extension PopoverManager {
             self.hidePopover()
         })
         
+        window.makeKeyAndOrderFront(nil)
+        popoverWindow = window
+        isVisible = true
+        
         // Start show animation
         isAnimating = true
         if let contentView = window.contentView {
@@ -170,9 +259,6 @@ private extension PopoverManager {
                 self.isAnimating = false
             }
         }
-        
-        window.makeKeyAndOrderFront(nil)
-        popoverWindow = window
         
         windowObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didMoveNotification,
@@ -195,10 +281,10 @@ private extension PopoverManager {
         
         isAnimating = true
         applyRollingAnimation(to: contentView, isShowing: false) {
-            // Once animation is done, close the window
             popoverWindow.close()
             self.popoverWindow = nil
             self.isAnimating = false
+            self.isVisible = false
         }
         
         // Remove observer to prevent memory leaks
@@ -239,10 +325,27 @@ private extension PopoverManager {
 // MARK: - Keyboard Monitoring
 extension PopoverManager {
     
-    /// Sets up a local keyboard monitor to listen for arrow key presses and
+    private var keyUpMonitor: Any? {
+        get { objc_getAssociatedObject(self, &keyUpMonitorKey) }
+        set { objc_setAssociatedObject(self, &keyUpMonitorKey, newValue, .OBJC_ASSOCIATION_RETAIN) }
+    }
+    
+    private var globalKeyDownMonitor: Any? {
+        get { objc_getAssociatedObject(self, &globalKeyDownMonitorKey) }
+        set { objc_setAssociatedObject(self, &globalKeyDownMonitorKey, newValue, .OBJC_ASSOCIATION_RETAIN) }
+    }
+    
+    private var globalKeyUpMonitor: Any? {
+        get { objc_getAssociatedObject(self, &globalKeyUpMonitorKey) }
+        set { objc_setAssociatedObject(self, &globalKeyUpMonitorKey, newValue, .OBJC_ASSOCIATION_RETAIN) }
+    }
+    
+    /// Sets up keyboard monitors to listen for arrow key presses and
     /// move the popover left/right for Pong.
     func setupKeyboardMonitor() {
-        // KeyDown monitor
+        removeKeyboardMonitor()
+        
+        // Local monitors (when app is active)
         keyboardMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self else { return event }
             switch event.keyCode {
@@ -257,8 +360,7 @@ extension PopoverManager {
             }
         }
         
-        // KeyUp monitor
-        NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
+        keyUpMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
             guard let self = self else { return event }
             switch event.keyCode {
             case 123, 124:
@@ -268,6 +370,29 @@ extension PopoverManager {
                 return event
             }
         }
+        
+        // Global monitors (when app is not active / panel doesn't have focus)
+        globalKeyDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self = self else { return }
+            switch event.keyCode {
+            case 123: // Left arrow
+                self.startMoving(direction: -1)
+            case 124: // Right arrow
+                self.startMoving(direction: 1)
+            default:
+                break
+            }
+        }
+        
+        globalKeyUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyUp) { [weak self] event in
+            guard let self = self else { return }
+            switch event.keyCode {
+            case 123, 124:
+                self.stopMoving()
+            default:
+                break
+            }
+        }
     }
     
     /// Removes the keyboard monitor and stops any ongoing movement.
@@ -275,6 +400,18 @@ extension PopoverManager {
         if let monitor = keyboardMonitor {
             NSEvent.removeMonitor(monitor)
             keyboardMonitor = nil
+        }
+        if let monitor = keyUpMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyUpMonitor = nil
+        }
+        if let monitor = globalKeyDownMonitor {
+            NSEvent.removeMonitor(monitor)
+            globalKeyDownMonitor = nil
+        }
+        if let monitor = globalKeyUpMonitor {
+            NSEvent.removeMonitor(monitor)
+            globalKeyUpMonitor = nil
         }
         stopMoving()
     }
